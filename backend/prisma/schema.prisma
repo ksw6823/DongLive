@@ -1,0 +1,186 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = "file:./dev.db"
+}
+
+enum UserType {
+  merchant
+  customer
+}
+
+enum LiveSessionStatus {
+  scheduled
+  live
+  ended
+}
+
+enum OrderStatus {
+  pending
+  confirmed
+  completed
+  cancelled
+}
+
+model User {
+  id          String   @id @default(uuid())
+  phone       String   @unique
+  userType    UserType
+  name        String?
+  email       String?
+  address     String?
+  preferences Json?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  
+  // Relations
+  store     Store?
+  orders    Order[]
+  payments  Payment[]
+  
+  @@index([email])
+  @@map("users")
+}
+
+model Store {
+  id             String   @id @default(uuid())
+  userId         String   @unique
+  businessNumber String   @unique
+  name           String
+  address        String
+  latitude       Float?
+  longitude      Float?
+  category       String?
+  
+  // Relations
+  user         User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  liveSessions LiveSession[]
+  products     Product[]
+  orders       Order[]
+  
+  // Indexes for performance
+  @@index([category])
+  @@index([latitude, longitude])
+  @@map("stores")
+}
+
+model LiveSession {
+  id          String            @id @default(uuid())
+  storeId     String
+  title       String?
+  status      LiveSessionStatus
+  scheduledAt DateTime?
+  startedAt   DateTime?
+  endedAt     DateTime?
+  streamKey   String?           @unique
+  hlsUrl      String?
+  viewerPeak  Int              @default(0)
+  
+  // Relations
+  store    Store    @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  products Product[]
+  orders   Order[]
+  
+  // Indexes for performance
+  @@index([storeId])
+  @@index([status])
+  @@index([scheduledAt])
+  @@index([startedAt])
+  @@map("live_sessions")
+}
+
+model Product {
+  id             String   @id @default(uuid())
+  storeId        String
+  liveSessionId  String?
+  name           String
+  price          Float
+  discountPrice  Float?
+  stock          Int
+  imageUrl       String?
+  isActive       Boolean  @default(true)
+  
+  // Relations
+  store       Store       @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  liveSession LiveSession? @relation(fields: [liveSessionId], references: [id], onDelete: SetNull)
+  orderItems  OrderItem[]
+  
+  // Indexes for performance
+  @@index([storeId])
+  @@index([liveSessionId])
+  @@index([isActive])
+  @@map("products")
+}
+
+model Order {
+  id            String      @id @default(uuid())
+  customerId    String
+  storeId       String
+  liveSessionId String?
+  totalAmount   Float
+  pickupTime    DateTime
+  status        OrderStatus @default(pending)
+  createdAt     DateTime    @default(now())
+  paidAt        DateTime?
+  paymentMethod String?
+  
+  // Relations
+  customer    User        @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  store       Store       @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  liveSession LiveSession? @relation(fields: [liveSessionId], references: [id], onDelete: SetNull)
+  payments    Payment[]
+  orderItems  OrderItem[]
+  
+  // Indexes for performance
+  @@index([customerId])
+  @@index([storeId])
+  @@index([liveSessionId])
+  @@index([status])
+  @@index([createdAt])
+  @@map("orders")
+}
+
+model OrderItem {
+  id        String @id @default(uuid())
+  orderId   String
+  productId String
+  quantity  Int
+  price     Float
+  
+  // Relations
+  order   Order   @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  product Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+  
+  @@index([orderId])
+  @@index([productId])
+  @@map("order_items")
+}
+
+model Payment {
+  id             String   @id @default(uuid())
+  orderId        String
+  customerId     String
+  amount         Float
+  paymentMethod  String
+  status         String   // SUCCESS, FAILED, PENDING, REFUNDED
+  transactionId  String?  @unique
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+  
+  // Relations
+  order    Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  customer User  @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  
+  // Indexes for performance
+  @@index([orderId])
+  @@index([customerId])
+  @@index([status])
+  @@index([createdAt])
+  @@map("payments")
+}
